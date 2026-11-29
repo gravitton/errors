@@ -1,4 +1,4 @@
-package errors
+package errors_test
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gravitton/assert"
+	. "github.com/gravitton/errors"
 )
 
 func TestErrUnsupported(t *testing.T) {

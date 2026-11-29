@@ -1,4 +1,4 @@
-package errors
+package errors_test
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gravitton/assert"
+	. "github.com/gravitton/errors"
 )
 
 func TestMultiError(t *testing.T) {
@@ -303,4 +304,63 @@ func TestMultiError_LogValue(t *testing.T) {
 	t.Run("empty collection is left out", func(t *testing.T) {
 		assert.Equal(t, logged(NewMulti()), "")
 	})
+}
+
+func ExampleMultiError() {
+	errs := NewMulti()
+	fmt.Println(errs.ErrorOrNil())
+
+	errs.Add(nil, io.EOF)
+	errs.Add(Join(io.ErrUnexpectedEOF, io.ErrClosedPipe))
+
+	fmt.Printf("%v\n", errs)
+	// Output:
+	// <nil>
+	// EOF
+	// unexpected EOF
+	// io: read/write on closed pipe
+}
+
+func ExampleJoin() {
+	fmt.Println(Join(nil, nil))
+	fmt.Println(Join(io.EOF, nil))
+	fmt.Println(Join(io.EOF, New("line one\nline two"), io.ErrClosedPipe))
+	// Output:
+	// <nil>
+	// EOF
+	// EOF
+	// line one
+	// line two
+	// io: read/write on closed pipe
+}
+
+func ExampleMultiError_Format() {
+	errs := Join(New("connection refused").WithField("port", 5432), io.EOF)
+
+	fmt.Printf("%+v\n", errs)
+	// The stack trace holds file paths that depend on where the module is built, so this
+	// example has no checked output. It prints something like:
+	//
+	// connection refused
+	// 	port=5432
+	// 	github.com/gravitton/errors_test.ExampleMultiError_Format
+	// 		/app/multi_test.go:338
+	// 	...
+	// EOF
+}
+
+func ExampleMultiError_GoString() {
+	fmt.Printf("%#v\n", NewMulti())
+	fmt.Printf("%#v\n", Join(io.EOF, New("boom").WithField("id", 42)))
+	// Output:
+	// &errors.MultiError{}
+	// &errors.MultiError{errs:[]error{&errors.errorString{s:"EOF"}, &errors.Error{err:&errors.errorString{s:"boom"}, fields:errors.fieldList{errors.field{key:"id", value:42}}}}}
+}
+
+func ExampleMultiError_LogValue() {
+	errs := Join(New("connection refused").WithField("port", 5432), io.EOF)
+
+	newLogger().Error("load users", "err", errs)
+	// Output:
+	// level=ERROR msg="load users" err.0.msg="connection refused" err.0.fields.port=5432 err.1=EOF
 }
