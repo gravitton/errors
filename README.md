@@ -82,10 +82,9 @@ return nil
 ### Fields
 
 ```go
-err := errors.Wrap(ErrNotFound).WithField("id", 42)
-err = err.WithFields(map[string]any{"table": "users"})
+err := errors.Wrap(ErrNotFound).WithField("id", 42).WithField("table", "users")
 
-err.Fields()                // map[id:42 table:users]
+maps.Collect(err.Fields())  // map[id:42 table:users]
 errors.Is(err, ErrNotFound) // true
 ```
 
@@ -145,7 +144,7 @@ every `*Error` in the tree:
 outer := errors.Newf("load user: %w", err)
 
 outer.StackTrace()            // the stack trace of err
-outer.Fields()                // map[]
+maps.Collect(outer.Fields())  // map[]
 errors.Is(outer, ErrNotFound) // true
 
 inner, _ := errors.AsType[*errors.Error](outer.Unwrap()[0]) // err, with its fields

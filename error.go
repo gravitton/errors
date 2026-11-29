@@ -6,7 +6,6 @@ import (
 	"io"
 	"iter"
 	"log/slog"
-	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,7 +18,7 @@ const maxFrames = 32
 type Error struct {
 	err    error
 	cause  error
-	fields map[string]any
+	fields fieldList
 	stack  []uintptr
 }
 
@@ -93,28 +92,27 @@ func (e *Error) Is(target error) bool {
 	return errors.Is(e, other.err)
 }
 
-// Fields returns the error's own fields, not those of its underlying error or cause.
-func (e *Error) Fields() map[string]any {
-	if e == nil {
-		return nil
-	}
+// Fields returns an iterator over the error's own fields, not those of its underlying error or
+// cause, in the order they were last set.
+func (e *Error) Fields() iter.Seq2[string, any] {
+	return func(yield func(string, any) bool) {
+		if e == nil {
+			return
+		}
 
-	return maps.Clone(e.fields)
+		for _, f := range e.fields {
+			if !yield(f.key, f.value) {
+				return
+			}
+		}
+	}
 }
 
 // WithField returns the error with the field added, replacing one with the same key. It panics
 // for a nil receiver.
 func (e *Error) WithField(key string, value any) *Error {
-	return e.WithFields(map[string]any{key: value})
-}
-
-// WithFields returns the error with the fields added, replacing those with the same keys. It
-// panics for a nil receiver.
-func (e *Error) WithFields(fields map[string]any) *Error {
 	derived := *e
-	derived.fields = make(map[string]any, len(e.fields)+len(fields))
-	maps.Copy(derived.fields, e.fields)
-	maps.Copy(derived.fields, fields)
+	derived.fields = e.fields.with(field{key, value})
 
 	return &derived
 }
@@ -165,8 +163,8 @@ func (e *Error) Frames() iter.Seq[runtime.Frame] {
 	}
 }
 
-// Format prints the message for %s, %v and %q, the underlying error, the fields sorted by key,
-// the stack trace and every cause for %+v, and Go syntax for %#v.
+// Format prints the message for %s, %v and %q, the underlying error, the fields, the stack
+// trace and every cause for %+v, and Go syntax for %#v.
 func (e *Error) Format(s fmt.State, verb rune) {
 	switch {
 	case verb == 'v' && s.Flag('#'):
@@ -201,16 +199,16 @@ func (e *Error) GoString() string {
 	return "&errors.Error{" + strings.Join(items, ", ") + "}"
 }
 
-// LogValue returns the error as a slog group of msg, a group of the fields sorted by key, and
-// cause if there is one, without the stack trace.
+// LogValue returns the error as a slog group of msg, a group of the fields and cause if there is
+// one, without the stack trace.
 func (e *Error) LogValue() slog.Value {
 	if e == nil {
 		return slog.AnyValue(nil)
 	}
 
 	fields := make([]slog.Attr, 0, len(e.fields))
-	for _, key := range slices.Sorted(maps.Keys(e.fields)) {
-		fields = append(fields, slog.Any(key, e.fields[key]))
+	for _, f := range e.fields {
+		fields = append(fields, slog.Any(f.key, f.value))
 	}
 
 	attrs := []slog.Attr{
@@ -232,8 +230,8 @@ func (e *Error) details() string {
 
 	lines := []string{fmt.Sprintf("%+v", e.err)}
 
-	for _, key := range slices.Sorted(maps.Keys(e.fields)) {
-		lines = append(lines, indent(fmt.Sprintf("%s=%v", key, e.fields[key])))
+	for _, f := range e.fields {
+		lines = append(lines, indent(fmt.Sprintf("%s=%v", f.key, f.value)))
 	}
 
 	for frame := range e.Frames() {
@@ -245,6 +243,28 @@ func (e *Error) details() string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// fieldList holds the fields of an Error in the order they were last set, each key once. A list
+// beats a map for the few fields an error carries, which are added and printed, never looked up.
+type fieldList []field
+
+// with returns the fields without the one with the key of added, then added, in a slice of its
+// own.
+func (l fieldList) with(added field) fieldList {
+	merged := make(fieldList, 0, len(l)+1)
+	for _, f := range l {
+		if f.key != added.key {
+			merged = append(merged, f)
+		}
+	}
+
+	return append(merged, added)
+}
+
+type field struct {
+	key   string
+	value any
 }
 
 func stackOf(err error) []uintptr {

@@ -19,16 +19,16 @@ func TestError(t *testing.T) {
 		assert.Equal(t, err.Error(), "<nil>")
 		assert.Equal(t, fmt.Sprintf("%+v", &err), "<nil>")
 		assert.Equal(t, fmt.Sprintf("%#v", &err), "&errors.Error{}")
-		assert.Empty(t, err.Fields())
+		assert.Empty(t, fieldsOf(&err))
 		assert.Empty(t, err.StackTrace())
 		assert.Empty(t, err.Unwrap())
 	})
 	t.Run("zero value derives", func(t *testing.T) {
 		var err Error
 
-		assert.Equal(t, err.WithField("a", 1).Fields(), map[string]any{"a": 1})
+		assert.Equal(t, fieldsOf(err.WithField("a", 1)), []string{"a=1"})
 		assert.Empty(t, err.WithField("a", 1).StackTrace())
-		assert.Equal(t, fmt.Sprintf("%#v", err.WithField("a", 1)), `&errors.Error{fields:map[string]interface {}{"a":1}}`)
+		assert.Equal(t, fmt.Sprintf("%#v", err.WithField("a", 1)), `&errors.Error{fields:errors.fieldList{errors.field{key:"a", value:1}}}`)
 	})
 	t.Run("nil receiver is readable", func(t *testing.T) {
 		var err *Error
@@ -36,7 +36,7 @@ func TestError(t *testing.T) {
 		assert.Equal(t, err.Error(), "<nil>")
 		assert.Equal(t, fmt.Sprintf("%v|%+v|%#v", err, err, err), "<nil>|<nil>|(*errors.Error)(nil)")
 		assert.Empty(t, err.Unwrap())
-		assert.Empty(t, err.Fields())
+		assert.Empty(t, fieldsOf(err))
 		assert.Empty(t, err.StackTrace())
 		assert.Empty(t, slices.Collect(err.Frames()))
 		assert.Equal(t, logged(err), "err=<nil>")
@@ -48,9 +48,6 @@ func TestError(t *testing.T) {
 
 		assert.Panics(t, func() {
 			err.WithField("a", 1)
-		})
-		assert.Panics(t, func() {
-			err.WithFields(map[string]any{"a": 1})
 		})
 		assert.Panics(t, func() {
 			err.WithCause(io.EOF)
@@ -67,7 +64,7 @@ func TestNew(t *testing.T) {
 
 		assert.Equal(t, err.Error(), "test")
 		assert.Equal(t, raisedIn(err), here())
-		assert.Empty(t, err.Fields())
+		assert.Empty(t, fieldsOf(err))
 		assert.Length(t, err.Unwrap(), 1)
 	})
 	t.Run("errors with the same text differ", func(t *testing.T) {
@@ -148,7 +145,7 @@ func TestWrap(t *testing.T) {
 
 		assert.Equal(t, err.Unwrap(), []error{wrapped})
 		assert.Equal(t, err.StackTrace(), inner.StackTrace())
-		assert.Empty(t, err.Fields())
+		assert.Empty(t, fieldsOf(err))
 	})
 	t.Run("a collection gets the current stack", func(t *testing.T) {
 		member := func() *Error {
@@ -169,6 +166,11 @@ func TestWrap(t *testing.T) {
 
 		assert.Same(t, Wrap(literal), literal)
 		assert.Empty(t, Wrap(fmt.Errorf("outer: %w", literal)).StackTrace())
+	})
+	t.Run("allocates the error and its stack", func(t *testing.T) {
+		assert.Allocates(t, func() {
+			errSink = Wrap(errSentinel)
+		}, 2)
 	})
 }
 
@@ -192,7 +194,6 @@ func TestError_Is(t *testing.T) {
 		err := New("test")
 
 		assert.ErrorIs(t, err.WithField("a", 1), err)
-		assert.ErrorIs(t, Wrap(err).WithFields(map[string]any{"a": 1}), err)
 		assert.ErrorIs(t, err.WithCause(io.EOF), err)
 		assert.ErrorIs(t, errInit.WithField("a", 1), errInit)
 	})
@@ -222,11 +223,19 @@ func TestError_Is(t *testing.T) {
 }
 
 func TestError_Fields(t *testing.T) {
-	t.Run("returns a copy", func(t *testing.T) {
-		err := New("test").WithField("a", 1)
-		err.Fields()["a"] = 2
+	t.Run("in the order they were last set", func(t *testing.T) {
+		err := New("test").WithField("b", 2).WithField("a", 1).WithField("c", 3)
 
-		assert.Equal(t, err.Fields(), map[string]any{"a": 1})
+		assert.Equal(t, fieldsOf(err), []string{"b=2", "a=1", "c=3"})
+	})
+	t.Run("stops when the loop does", func(t *testing.T) {
+		var keys []string
+		for key := range New("test").WithField("a", 1).WithField("b", 2).Fields() {
+			keys = append(keys, key)
+			break
+		}
+
+		assert.Equal(t, keys, []string{"a"})
 	})
 	t.Run("of a wrapped error stay on it", func(t *testing.T) {
 		inner := New("inner").WithField("a", 1)
@@ -234,34 +243,44 @@ func TestError_Fields(t *testing.T) {
 
 		found, ok := AsType[*Error](fmt.Errorf("handler: %w", inner))
 
-		assert.Equal(t, err.Fields(), map[string]any{"b": 2})
+		assert.Equal(t, fieldsOf(err), []string{"b=2"})
 		assert.True(t, ok)
-		assert.Equal(t, found.Fields(), map[string]any{"a": 1})
+		assert.Equal(t, fieldsOf(found), []string{"a=1"})
+	})
+	t.Run("allocates nothing", func(t *testing.T) {
+		err := New("test").WithField("a", 1)
+
+		assert.Allocates(t, func() {
+			for _, value := range err.Fields() {
+				valueSink = value
+			}
+		}, 0)
 	})
 }
 
 func TestError_WithField(t *testing.T) {
-	original := New("test").WithCause(io.EOF).WithField("a", 1)
-	derived := original.WithField("b", 2)
+	t.Run("derives a copy with the field", func(t *testing.T) {
+		original := New("test").WithCause(io.EOF).WithField("a", 1)
+		derived := original.WithField("b", 2)
 
-	assert.Equal(t, original.Fields(), map[string]any{"a": 1})
-	assert.Equal(t, derived.Fields(), map[string]any{"a": 1, "b": 2})
-	assert.Equal(t, derived.Unwrap(), original.Unwrap())
-	assert.Equal(t, derived.StackTrace(), original.StackTrace())
-}
-
-func TestError_WithFields(t *testing.T) {
-	t.Run("later fields win", func(t *testing.T) {
-		err := New("test").WithField("a", 1).WithFields(map[string]any{"a": 2, "b": 3})
-
-		assert.Equal(t, err.Fields(), map[string]any{"a": 2, "b": 3})
+		assert.Equal(t, fieldsOf(original), []string{"a=1"})
+		assert.Equal(t, fieldsOf(derived), []string{"a=1", "b=2"})
+		assert.Equal(t, derived.Unwrap(), original.Unwrap())
+		assert.Equal(t, derived.StackTrace(), original.StackTrace())
 	})
-	t.Run("copies the map", func(t *testing.T) {
-		fields := map[string]any{"a": 1}
-		err := New("test").WithFields(fields)
-		fields["a"] = 2
+	t.Run("replaces a field with the same key", func(t *testing.T) {
+		original := New("test").WithField("a", 1).WithField("b", 2)
+		derived := original.WithField("a", 3)
 
-		assert.Equal(t, err.Fields(), map[string]any{"a": 1})
+		assert.Equal(t, fieldsOf(original), []string{"a=1", "b=2"})
+		assert.Equal(t, fieldsOf(derived), []string{"b=2", "a=3"})
+	})
+	t.Run("allocates the copy and its fields", func(t *testing.T) {
+		err := Wrap(errSentinel).WithField("a", 1)
+
+		assert.Allocates(t, func() {
+			errSink = err.WithField("b", 2)
+		}, 2)
 	})
 }
 
@@ -271,7 +290,7 @@ func TestError_WithCause(t *testing.T) {
 		err := original.WithCause(io.EOF)
 
 		assert.Equal(t, err.Unwrap(), []error{original.Unwrap()[0], io.EOF})
-		assert.Equal(t, err.Fields(), original.Fields())
+		assert.Equal(t, fieldsOf(err), fieldsOf(original))
 		assert.Equal(t, err.StackTrace(), original.StackTrace())
 		assert.Length(t, original.Unwrap(), 1)
 	})
@@ -376,10 +395,10 @@ func TestError_Format(t *testing.T) {
 		assert.Equal(t, fmt.Sprintf("[%6s]", err), "[  test]")
 		assert.Equal(t, fmt.Sprintf("[%-6.2s]", err), "[te    ]")
 	})
-	t.Run("prints the fields sorted by key, the stack and the cause", func(t *testing.T) {
+	t.Run("prints the fields in the order they were last set, the stack and the cause", func(t *testing.T) {
 		err := New("test").WithField("b", 2).WithField("a", 1).WithCause(io.EOF)
 
-		assert.Equal(t, fmt.Sprintf("%+v", err), "test\n\ta=1\n\tb=2"+stackAt(err, 1)+"\n\tcaused by: EOF")
+		assert.Equal(t, fmt.Sprintf("%+v", err), "test\n\tb=2\n\ta=1"+stackAt(err, 1)+"\n\tcaused by: EOF")
 	})
 	t.Run("indents the details of a nested cause one tab further", func(t *testing.T) {
 		cause := func() *Error {
@@ -426,7 +445,7 @@ func TestError_Format(t *testing.T) {
 func TestError_GoString(t *testing.T) {
 	t.Run("keyed literal of the fields that are set", func(t *testing.T) {
 		assert.Equal(t, fmt.Sprintf("%#v", New("test")), `&errors.Error{err:&errors.errorString{s:"test"}}`)
-		assert.Equal(t, fmt.Sprintf("%#v", New("test").WithField("a", 1)), `&errors.Error{err:&errors.errorString{s:"test"}, fields:map[string]interface {}{"a":1}}`)
+		assert.Equal(t, fmt.Sprintf("%#v", New("test").WithField("a", 1)), `&errors.Error{err:&errors.errorString{s:"test"}, fields:errors.fieldList{errors.field{key:"a", value:1}}}`)
 		assert.Equal(t, fmt.Sprintf("%#v", Wrap(errSentinel).WithCause(io.EOF)), `&errors.Error{err:&errors.errorString{s:"sentinel"}, cause:&errors.errorString{s:"EOF"}}`)
 	})
 	t.Run("foreign wrapper as fmt prints it", func(t *testing.T) {
@@ -435,11 +454,11 @@ func TestError_GoString(t *testing.T) {
 }
 
 func TestError_LogValue(t *testing.T) {
-	t.Run("logs the message and the fields sorted by key", func(t *testing.T) {
-		assert.Equal(t, logged(New("test").WithField("b", 2).WithField("a", 1)), "err.msg=test err.fields.a=1 err.fields.b=2")
+	t.Run("logs the message and the fields in the order they were last set", func(t *testing.T) {
+		assert.Equal(t, logged(New("test").WithField("b", 2).WithField("a", 1)), "err.msg=test err.fields.b=2 err.fields.a=1")
 	})
 	t.Run("fields do not collide with the message and cause", func(t *testing.T) {
-		assert.Equal(t, logged(New("test").WithField("msg", "a").WithField("cause", "b").WithCause(io.EOF)), "err.msg=test err.fields.cause=b err.fields.msg=a err.cause=EOF")
+		assert.Equal(t, logged(New("test").WithField("msg", "a").WithField("cause", "b").WithCause(io.EOF)), "err.msg=test err.fields.msg=a err.fields.cause=b err.cause=EOF")
 	})
 	t.Run("logs a plain cause by its message", func(t *testing.T) {
 		assert.Equal(t, logged(New("test").WithCause(io.EOF)), "err.msg=test err.cause=EOF")
@@ -464,6 +483,15 @@ func raisedIn(err *Error) string {
 	frame, _ := runtime.CallersFrames(err.StackTrace()).Next()
 
 	return frame.Function
+}
+
+func fieldsOf(err *Error) []string {
+	var fields []string
+	for key, value := range err.Fields() {
+		fields = append(fields, fmt.Sprintf("%s=%v", key, value))
+	}
+
+	return fields
 }
 
 func logged(err error) string {
@@ -515,6 +543,9 @@ func (e *fsError) Error() string {
 }
 
 var (
+	errSink   error
+	valueSink any
+
 	errSentinel = Sentinel("sentinel")
 	errInit     = New("init")
 

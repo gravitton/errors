@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased](https://github.com/gravitton/errors/compare/v1.4.1...main)
 
+### Changed
+- **breaking** `Error.Fields` returns an iterator over the fields in the order they were last set instead of a map, and allocates nothing
+- `Error.Format` with `%+v` and `Error.LogValue` print the fields in the order they were last set instead of sorted by key, and `Error.GoString` prints them as the list they are kept in instead of a map
+- `Error.WithField` keeps the fields in a list instead of a map, so adding a field allocates twice instead of three times and about a quarter of the bytes
+
+### Removed
+- **breaking** `Error.WithFields`, replaced by chained `WithField` calls
+
 ## [v1.4.1](https://github.com/gravitton/errors/compare/v1.4.0...v1.4.1) (2026-11-22)
 
 ### Changed

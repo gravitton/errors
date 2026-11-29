@@ -4,8 +4,8 @@
 // swapped.
 //
 // An Error is immutable: its With methods return the error changed and keep everything else,
-// including the stack trace, which errors derived or wrapped from it share. Maps and slices
-// returned are copies.
+// including the stack trace, which errors derived or wrapped from it share. Slices returned
+// are copies.
 //
 // A nil error, a nil *Error and a nil *MultiError are all a nil error: functions taking errors
 // skip them, and reading a nil receiver never panics.

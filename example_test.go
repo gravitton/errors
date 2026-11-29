@@ -40,14 +40,16 @@ func ExampleWrap() {
 }
 
 func ExampleError_Fields() {
-	err := errors.Wrap(ErrNotFound).WithFields(map[string]any{"id": 42, "table": "users"})
-	err = err.WithField("table", "accounts")
+	err := errors.Wrap(ErrNotFound).WithField("id", 42).WithField("table", "users")
 
 	fmt.Println(err)
-	fmt.Println(err.Fields())
+	for key, value := range err.Fields() {
+		fmt.Println(key, value)
+	}
 	// Output:
 	// not found
-	// map[id:42 table:accounts]
+	// id 42
+	// table users
 }
 
 func ExampleError_WithCause() {
@@ -87,7 +89,7 @@ func ExampleError_GoString() {
 	// Output:
 	// &errors.Error{}
 	// &errors.Error{err:&errors.errorString{s:"boom"}}
-	// &errors.Error{err:&errors.errorString{s:"boom"}, fields:map[string]interface {}{"id":42}}
+	// &errors.Error{err:&errors.errorString{s:"boom"}, fields:errors.fieldList{errors.field{key:"id", value:42}}}
 	// &errors.Error{err:&errors.errorString{s:"boom"}, cause:&errors.errorString{s:"EOF"}}
 }
 
@@ -148,7 +150,7 @@ func ExampleMultiError_GoString() {
 	fmt.Printf("%#v\n", errors.Join(io.EOF, errors.New("boom").WithField("id", 42)))
 	// Output:
 	// &errors.MultiError{}
-	// &errors.MultiError{errs:[]error{&errors.errorString{s:"EOF"}, &errors.Error{err:&errors.errorString{s:"boom"}, fields:map[string]interface {}{"id":42}}}}
+	// &errors.MultiError{errs:[]error{&errors.errorString{s:"EOF"}, &errors.Error{err:&errors.errorString{s:"boom"}, fields:errors.fieldList{errors.field{key:"id", value:42}}}}}
 }
 
 func ExampleMultiError_LogValue() {
