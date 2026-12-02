@@ -15,7 +15,7 @@
 [![Go Version][ico-go-version]][link-go]
 [![Software License][ico-license]][link-licence]
 
-Structured errors with fields, causes and stack traces, and a concurrent-safe multi error
+Drop-in superset of the standard errors: fields, causes, stack traces and a concurrent-safe multi-error
 
 <hr>
 
