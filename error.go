@@ -11,8 +11,6 @@ import (
 	"strings"
 )
 
-const maxFrames = 32
-
 // Error is an error with key-value fields, an optional cause and a stack trace. The zero value
 // has no underlying error, cause or stack trace, and its message is <nil>.
 type Error struct {
@@ -244,6 +242,8 @@ func (e *Error) details() string {
 
 	return strings.Join(lines, "\n")
 }
+
+const maxFrames = 32
 
 // fieldList holds the fields of an Error in the order they were last set, each key once. A list
 // beats a map for the few fields an error carries, which are added and printed, never looked up.
