@@ -13,6 +13,9 @@ opens with a **Breaking** group. Renames land as a rename; no deprecated alias i
 
 ## [Unreleased](https://github.com/gravitton/errors/compare/v1.5.0...main)
 
+### Added
+- `errorstest` with `AssertFields`, asserting the fields of the `Error` an error holds in any order, `AssertPanicsWith`, asserting a panic with an error matching under `Is` and its fields, and `AssertCause`, asserting a cause matching under `Is` and its fields
+
 ## [v1.5.0](https://github.com/gravitton/errors/compare/v1.4.1...v1.5.0) (2026-11-29)
 
 ### Changed

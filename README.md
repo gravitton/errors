@@ -30,6 +30,7 @@ Drop-in superset of the standard errors: fields, causes, stack traces and a conc
 - **Immutable** – `With*` returns a copy that still matches the original with `Is`.
 - **Structured logging** – logged by `slog` as a group of message, fields and cause.
 - **Multi error** – concurrent-safe collection of errors, with `Join` on top.
+- **Test assertions** – the fields of an error returned, panicked with or attached as a cause, in `errorstest`.
 
 The rules behind them are in the [package documentation][link-go-dev-reference].
 
@@ -239,6 +240,18 @@ of every `*Error` in it, and skip a stack trace equal to the one before, since w
 A `slog` handler reporting errors gets the `*Error` from `Value.Any()` before resolving the value; once resolved, it is
 the `LogValue` group. Handlers that resolve first, such as Sentry's, and `ReplaceAttr` hooks of the built-in handlers
 find no `error`, so report the error where it is handled instead.
+
+### Testing
+
+`errorstest` asserts the fields of an error in any order, of the error a function panics with, and of a cause:
+
+```go
+errorstest.AssertFields(t, err, map[string]any{"id": 42, "table": "users"})
+errorstest.AssertPanicsWith(t, func() {
+	load(-1)
+}, ErrNotFound, map[string]any{"id": -1})
+errorstest.AssertCause(t, err, io.EOF, map[string]any{"offset": 0})
+```
 
 Full reference: [pkg.go.dev][link-go-dev-reference].
 
