@@ -119,7 +119,7 @@ func (e *Error) WithField(key string, value any) *Error {
 // attached into one flat MultiError; a nil cause or an empty collection attaches nothing. It
 // panics for a nil receiver.
 func (e *Error) WithCause(cause error) *Error {
-	causes := slices.Concat(members(e.cause), members(cause))
+	causes := slices.Concat(membersOf(e.cause), membersOf(cause))
 
 	derived := *e
 
@@ -236,7 +236,7 @@ func (e *Error) details() string {
 		lines = append(lines, indent(fmt.Sprintf("%s\n\t%s:%d", frame.Function, frame.File, frame.Line)))
 	}
 
-	for _, cause := range members(e.cause) {
+	for _, cause := range membersOf(e.cause) {
 		lines = append(lines, indent(fmt.Sprintf("caused by: %+v", cause)))
 	}
 
@@ -277,7 +277,7 @@ func stackOf(err error) []uintptr {
 	return callers()
 }
 
-func members(err error) []error {
+func membersOf(err error) []error {
 	if !exists(err) {
 		return nil
 	}
@@ -289,7 +289,7 @@ func members(err error) []error {
 
 	var flat []error
 	for _, member := range errs.Unwrap() {
-		flat = append(flat, members(member)...)
+		flat = append(flat, membersOf(member)...)
 	}
 
 	return flat
