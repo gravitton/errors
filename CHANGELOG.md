@@ -11,7 +11,9 @@ more expensive of the two. A breaking change opens its entry with **breaking**, 
 opens with a **Breaking** group. Renames land as a rename; no deprecated alias is kept.
 
 
-## [Unreleased](https://github.com/gravitton/errors/compare/v1.5.0...main)
+## [Unreleased](https://github.com/gravitton/errors/compare/v1.6.0...main)
+
+## [v1.6.0](https://github.com/gravitton/errors/compare/v1.5.0...v1.6.0) (2026-12-08)
 
 ### Added
 - `errorstest` with `AssertFields`, asserting the fields of the `Error` an error holds in any order, `AssertPanicsWith`, asserting a panic with an error matching under `Is` and its fields, and `AssertCause`, asserting a cause matching under `Is` and its fields
